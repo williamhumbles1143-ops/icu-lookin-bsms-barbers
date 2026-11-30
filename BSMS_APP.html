@@ -563,6 +563,17 @@
       <div><strong id="availabilityWeekLabel"></strong><p class="help">Customer booking times use these hours for the exact selected date.</p></div>
     </section>
     <div id="availabilityGrid" class="availability-grid"></div>
+    <section class="panel">
+      <h2>Blocked Times / Outside Appointments</h2>
+      <p class="help">Use this when you accept an appointment by phone, text, or another method outside the Client App. The blocked period is removed from the times clients can book online.</p>
+      <div class="field-grid">
+        <label>Date<input id="blockedTimeDate" type="date"></label>
+        <label>Start time<input id="blockedTimeStart" type="time" step="900"></label>
+        <label>End time<input id="blockedTimeEnd" type="time" step="900"></label>
+      </div>
+      <button id="addBlockedTime" class="button secondary" type="button">Block this time</button>
+      <div id="blockedTimeList" class="queue-list"></div>
+    </section>
     <section class="panel"><h2>Time off</h2><div class="field-grid"><label>Start date<input id="timeOffStart" type="date"></label><label>End date<input id="timeOffEnd" type="date"></label></div><label>Reason<input id="timeOffReason" placeholder="Vacation, sick day, personal day"></label><button id="addTimeOff" class="button secondary" type="button">Block time off</button><div id="timeOffList" class="queue-list"></div></section>
   </section>
 
@@ -967,6 +978,6 @@
   </div>
 </dialog>
 
-<script src="assets/app.js?v=0.26.12"></script>
+<script src="assets/app.js?v=0.27.6"></script>
 </body>
 </html>
