@@ -104,9 +104,17 @@ function uniqueAfterHoursChargeCount(items){return new Set(items.filter(item=>it
 function uniqueAfterHoursCharges(items){return uniqueAfterHoursChargeCount(items)*AFTER_HOURS_BARBER_FEE}
 function overlap(aStart,aEnd,bStart,bEnd){return new Date(aStart)<new Date(bEnd)&&new Date(aEnd)>new Date(bStart)}
 function activeWalkIns(){return loadKey(WALKIN_KEY,[]).filter(w=>!["Cancelled","Completed"].includes(w.status)&&w.barber&&w.startAt&&w.endAt)}
+function blockedTimesForBarber(barber){
+ const data=loadKey(AVAILABILITY_KEY,{})[barber]||{};
+ return Array.isArray(data.blockedTimes)?data.blockedTimes:[]
+}
+function blockedTimeConflict(barber,start,end){
+ return blockedTimesForBarber(barber).some(item=>item.startAt&&item.endAt&&overlap(start,end,item.startAt,item.endAt))
+}
 function hasConflict(barber,start,end){
  return loadAppointments().some(a=>a.barber===barber&&!["Cancelled","Last Second Cancellation"].includes(a.status)&&overlap(start,end,a.startAt,a.endAt))||
- activeWalkIns().some(w=>w.barber===barber&&overlap(start,end,w.startAt,w.endAt))
+ activeWalkIns().some(w=>w.barber===barber&&overlap(start,end,w.startAt,w.endAt))||
+ blockedTimeConflict(barber,start,end)
 }
 function normalizePhone(value=""){return String(value).replace(/\D/g,"").slice(-10)}
 function formatPhone(value=""){
@@ -1069,7 +1077,8 @@ function renderAvailability(){
     </div>
    </section>`
  }).join("");
- renderTimeOff()
+ renderTimeOff();renderBlockedTimes();
+ if($("#blockedTimeDate")&&!$("#blockedTimeDate").value)$("#blockedTimeDate").value=today();
 }
 function saveAvailabilityData(){
  const barber=activeBarber(),all=loadKey(AVAILABILITY_KEY,{});
@@ -1094,6 +1103,37 @@ function moveAvailabilityWeek(offset){
  renderAvailability()
 }
 function renderTimeOff(){const barber=activeBarber(),items=loadKey(TIMEOFF_KEY,[]).filter(x=>x.barber===barber);$("#timeOffList").innerHTML=items.length?items.map(x=>`<div class="queue-item"><div><strong>${x.start} through ${x.end}</strong><span class="help">${esc(x.reason)}</span></div><button class="button secondary" data-timeoff-remove="${x.id}">Remove</button></div>`).join(""):'<p class="help">No time off scheduled.</p>'}
+function renderBlockedTimes(){
+ const barber=activeBarber(),list=$("#blockedTimeList");
+ if(!list)return;
+ const items=blockedTimesForBarber(barber)
+   .filter(item=>item.startAt&&item.endAt&&new Date(item.endAt)>=new Date())
+   .sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
+ list.innerHTML=items.length?items.map(item=>`<div class="queue-item"><div><strong>${esc(formatDateTime(item.startAt))} – ${esc(formatTime(item.endAt))}</strong><span class="help">Outside appointment / manually blocked time</span></div><button class="button secondary" data-blocked-time-remove="${esc(item.id)}">Remove</button></div>`).join(""):'<p class="help">No future times are manually blocked.</p>'
+}
+function addBlockedTime(){
+ const barber=activeBarber(),date=$("#blockedTimeDate")?.value,startTime=$("#blockedTimeStart")?.value,endTime=$("#blockedTimeEnd")?.value;
+ if(!date||!startTime||!endTime){toast("Select a date, start time, and end time.");return}
+ const start=`${date}T${startTime}`,end=`${date}T${endTime}`;
+ if(new Date(end)<=new Date(start)){toast("The blocked end time must be after the start time.");return}
+ if(new Date(end)<=new Date()){toast("Choose a future time to block.");return}
+ if(hasConflict(barber,start,end)){toast("That time already overlaps a booking, walk-in, or blocked time.");return}
+ const all=loadKey(AVAILABILITY_KEY,{});all[barber]=all[barber]||{};
+ const items=Array.isArray(all[barber].blockedTimes)?all[barber].blockedTimes:[];
+ items.push({id:`block-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,startAt:start,endAt:end,createdAt:new Date().toISOString()});
+ all[barber].blockedTimes=items;
+ saveKey(AVAILABILITY_KEY,all);
+ renderBlockedTimes();
+ toast("Time blocked. Clients will no longer see that period as available.")
+}
+function removeBlockedTime(id){
+ const barber=activeBarber(),all=loadKey(AVAILABILITY_KEY,{});
+ if(!all[barber])return;
+ all[barber].blockedTimes=(Array.isArray(all[barber].blockedTimes)?all[barber].blockedTimes:[]).filter(item=>item.id!==id);
+ saveKey(AVAILABILITY_KEY,all);
+ renderBlockedTimes();
+ toast("Blocked time removed.")
+}
 async function saveSocialFiles(files){
  if(!window.ICUCloud){toast("Cloud storage is unavailable.");return}
  await ICUCloud.saveSocialFiles(files);await renderSocialMedia();toast("Media added to your private Supabase content library.")
@@ -1668,7 +1708,7 @@ async function init(){
  $("#addWaitlist").addEventListener("click",()=>{const name=prompt("Customer name:");if(!name)return;const phone=prompt("Phone number:","")||"",date=prompt("Preferred date (optional):","")||"";const items=loadQueue(WAITLIST_KEY);items.push({id:`wait-${Date.now()}`,name,phone,date});saveQueue(WAITLIST_KEY,items);renderOperations()});
  $("#addMaintenance").addEventListener("click",()=>{const item=prompt("Equipment or issue:");if(!item)return;const note=prompt("Description:","")||"";const items=loadQueue(MAINTENANCE_KEY);items.push({id:`maint-${Date.now()}`,item,note,status:"Open"});saveQueue(MAINTENANCE_KEY,items);renderOperations()});
  $("#saveAnnouncement").addEventListener("click",()=>{saveKey(ANNOUNCEMENT_KEY,$("#shopAnnouncement").value);renderOperations();toast("Announcement published.")});
- document.addEventListener("click",e=>{let b=e.target.closest("[data-walkin-status]");if(b){const[id,status]=b.dataset.walkinStatus.split(":");const items=loadQueue(WALKIN_KEY),x=items.find(v=>v.id===id);if(x)x.status=status;saveQueue(WALKIN_KEY,items);renderOperations()}b=e.target.closest("[data-remove-wait]");if(b){saveQueue(WAITLIST_KEY,loadQueue(WAITLIST_KEY).filter(x=>x.id!==b.dataset.removeWait));renderOperations()}b=e.target.closest("[data-resolve-maint]");if(b){const items=loadQueue(MAINTENANCE_KEY),x=items.find(v=>v.id===b.dataset.resolveMaint);if(x)x.status="Resolved";saveQueue(MAINTENANCE_KEY,items);renderOperations()}b=e.target.closest("[data-timeoff-remove]");if(b){saveKey(TIMEOFF_KEY,loadKey(TIMEOFF_KEY,[]).filter(x=>x.id!==b.dataset.timeoffRemove));renderTimeOff()}b=e.target.closest("[data-receipt-id]");if(b)alert(`Receipt ${b.dataset.receiptId.slice(-6)}\\nICU Barber Studio\\nThank you for your business.`)});
+ document.addEventListener("click",e=>{let b=e.target.closest("[data-walkin-status]");if(b){const[id,status]=b.dataset.walkinStatus.split(":");const items=loadQueue(WALKIN_KEY),x=items.find(v=>v.id===id);if(x)x.status=status;saveQueue(WALKIN_KEY,items);renderOperations()}b=e.target.closest("[data-remove-wait]");if(b){saveQueue(WAITLIST_KEY,loadQueue(WAITLIST_KEY).filter(x=>x.id!==b.dataset.removeWait));renderOperations()}b=e.target.closest("[data-resolve-maint]");if(b){const items=loadQueue(MAINTENANCE_KEY),x=items.find(v=>v.id===b.dataset.resolveMaint);if(x)x.status="Resolved";saveQueue(MAINTENANCE_KEY,items);renderOperations()}b=e.target.closest("[data-timeoff-remove]");if(b){saveKey(TIMEOFF_KEY,loadKey(TIMEOFF_KEY,[]).filter(x=>x.id!==b.dataset.timeoffRemove));renderTimeOff()}b=e.target.closest("[data-blocked-time-remove]");if(b){removeBlockedTime(b.dataset.blockedTimeRemove);return}b=e.target.closest("[data-receipt-id]");if(b)alert(`Receipt ${b.dataset.receiptId.slice(-6)}\\nICU Barber Studio\\nThank you for your business.`)});
  $("#exportPayroll").addEventListener("click",()=>{
  const rows=[["Barber","Role","Schedule","Booth Rent","Gross Revenue"]];
  loadWorkforce().forEach(w=>rows.push([
@@ -1683,7 +1723,7 @@ async function init(){
  a.href=url;a.download="ICU_Workforce.csv";a.click();URL.revokeObjectURL(url)
 });
  ["paymentDate","paymentBarber"].forEach(id=>$("#"+id).addEventListener("change",renderPayments));document.addEventListener("change",e=>{if(e.target.matches("[data-tip-id]")){const all=loadKey(PAYMENTS_KEY,{});all[e.target.dataset.tipId]=all[e.target.dataset.tipId]||{method:"Card"};all[e.target.dataset.tipId].tip=Math.round(Number(e.target.value||0)*100);saveKey(PAYMENTS_KEY,all);renderPayments()}});
- $("#clientToolsSearch").addEventListener("input",renderClientTools);$("#saveAvailability").addEventListener("click",()=>{try{saveAvailabilityData()}catch(error){}});$("#availabilityPreviousWeek").addEventListener("click",()=>moveAvailabilityWeek(-1));$("#availabilityCurrentWeek").addEventListener("click",()=>{availabilityWeekStart=mondayForDate(today());renderAvailability()});$("#availabilityNextWeek").addEventListener("click",()=>moveAvailabilityWeek(1));$("#addTimeOff").addEventListener("click",()=>{const start=$("#timeOffStart").value,end=$("#timeOffEnd").value,reason=$("#timeOffReason").value;if(!start||!end){toast("Select start and end dates.");return}const items=loadKey(TIMEOFF_KEY,[]);items.push({id:`off-${Date.now()}`,barber:activeBarber(),start,end,reason});saveKey(TIMEOFF_KEY,items);renderTimeOff()})
+ $("#clientToolsSearch").addEventListener("input",renderClientTools);$("#saveAvailability").addEventListener("click",()=>{try{saveAvailabilityData()}catch(error){}});$("#availabilityPreviousWeek").addEventListener("click",()=>moveAvailabilityWeek(-1));$("#availabilityCurrentWeek").addEventListener("click",()=>{availabilityWeekStart=mondayForDate(today());renderAvailability()});$("#availabilityNextWeek").addEventListener("click",()=>moveAvailabilityWeek(1));$("#addBlockedTime")?.addEventListener("click",addBlockedTime);$("#addTimeOff").addEventListener("click",()=>{const start=$("#timeOffStart").value,end=$("#timeOffEnd").value,reason=$("#timeOffReason").value;if(!start||!end){toast("Select start and end dates.");return}const items=loadKey(TIMEOFF_KEY,[]);items.push({id:`off-${Date.now()}`,barber:activeBarber(),start,end,reason});saveKey(TIMEOFF_KEY,items);renderTimeOff()})
 
 
  $("#payBoothRent").addEventListener("click",()=>{const barber=activeBarber(),amount=Math.max(0,Math.round(Number($("#boothRentPayAmount").value||0)*100));if(!amount){toast("Enter a payment amount.");return}recordBoothRentPayment(barber,amount,$("#boothRentPayMethod").value,"Barber App");renderBarberBoothRent();toast("Booth-rent payment recorded.")});
