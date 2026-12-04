@@ -429,11 +429,11 @@ function resetBookingForm(){
  $("#bookingForm").reset();$("#date").value=today();pending=null;renderCustomerServices();prefillSignedInCustomerBooking();refreshTimes();$("#reviewPanel").classList.add("hidden");$("#depositCheckout").classList.add("hidden");$("#successPanel").classList.add("hidden");updateBookingDepositNotice();updateBookingSummary();
 }
 
-function appointmentCard(a,editable){
+function appointmentCard(a,editable,linkClient=false){
  const date=new Date(a.startAt),statusOptions=STATUSES.map(status=>`<option ${status===a.status?"selected":""}>${status}</option>`).join("");
  return `<article class="appointment-card">
   <div class="date-badge"><small>${date.toLocaleString("en-US",{month:"short"})}</small><strong>${date.getDate()}</strong></div>
-  <div class="appointment-main"><span class="status status-${a.status.toLowerCase().replaceAll(" ","-")}">${esc(a.status)}</span>${a.afterHours?'<span class="after-hours-badge">After hours</span>':""}<h3>${esc(formatDateTime(a.startAt))}</h3><p>${esc(serviceNames(a.serviceIds))} with ${esc(a.barber)}</p><p class="help">${esc(a.firstName+" "+a.lastName)} • ${esc(a.phone||a.email)}</p>${a.notes?`<div class="client-note-box"><strong>Customer Notes</strong><span>${esc(a.notes)}</span></div>`:""}</div>
+  <div class="appointment-main"><span class="status status-${a.status.toLowerCase().replaceAll(" ","-")}">${esc(a.status)}</span>${a.afterHours?'<span class="after-hours-badge">After hours</span>':""}<h3>${esc(formatDateTime(a.startAt))}</h3><p>${esc(serviceNames(a.serviceIds))} with ${esc(a.barber)}</p><p class="help">${linkClient?`<a class="appointment-client-link" href="#barber-client-tools" data-appointment-client-id="${esc(a.id)}">${esc(a.firstName+" "+a.lastName)}</a>`:esc(a.firstName+" "+a.lastName)} • ${esc(a.phone||a.email)}</p>${a.notes?`<div class="client-note-box"><strong>Customer Notes</strong><span>${esc(a.notes)}</span></div>`:""}</div>
   <div class="appointment-side"><strong>${money(customerTotalForAppointment(a))}</strong>${editable?`<select data-status-id="${a.id}">${statusOptions}</select>`:""}</div>
  </article>`;
 }
@@ -572,7 +572,7 @@ function renderOwnerAnalytics(){const barber=$("#ownerAnalyticsBarber").value||B
 function renderIndividualAppointments(){
  const barber=activeBarber(),date=$("#individualDate").value,status=$("#individualStatus").value;
  let items=individualAppointments();if(date)items=items.filter(a=>a.startAt.startsWith(date));if(status)items=items.filter(a=>a.status===status);
- items.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));$("#barberAppointmentsTitle").textContent=`${barber}'s Appointments`;$("#individualAppointments").innerHTML=items.length?items.map(a=>appointmentCard(a,true)).join(""):'<section class="panel"><h2>No appointments</h2></section>';
+ items.sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));$("#barberAppointmentsTitle").textContent=`${barber}'s Appointments`;$("#individualAppointments").innerHTML=items.length?items.map(a=>appointmentCard(a,true,true)).join(""):'<section class="panel"><h2>No appointments</h2></section>';
 }
 function renderClientele(){
  const barber=activeBarber(),appointments=individualAppointments(),all=clientsForBarber(barber).slice().sort((a,b)=>String(a.lastName||"").localeCompare(String(b.lastName||""))||String(a.firstName||"").localeCompare(String(b.firstName||""))),query=String($("#clienteleSearch")?.value||"").trim().toLowerCase();
@@ -1020,6 +1020,14 @@ function renderBarberReviews(){const b=activeBarber(),r=reviewsForBarber(b);$("#
 function renderBarberClientMessages(){const b=activeBarber(),a=loadAppointments().filter(x=>x.barber===b&&!["Cancelled","Last Second Cancellation"].includes(x.status));$("#barberClientMessagesList").innerHTML=a.map(x=>`<article class="performance-card"><strong>${esc(x.firstName+" "+x.lastName)} • ${esc(formatDateTime(x.startAt))}</strong><div class="appointment-thread">${appointmentMessages(x.id).map(m=>`<div class="message-bubble"><strong>${esc(m.sender)}</strong><p>${esc(m.text)}</p><small>${esc(formatDateTime(m.createdAt))}</small></div>`).join("")||'<p class="help">No messages yet.</p>'}</div><div class="lookup-row"><input data-bcm-input="${x.id}" placeholder="Message client"><button class="button secondary" data-bcm-send="${x.id}">Send</button></div></article>`).join("")||'<section class="panel"><p>No appointment conversations yet.</p></section>'}
 
 function clientsForBarber(barber){return customerRecords().filter(c=>c.appointments.some(a=>a.barber===barber))}
+function openAppointmentClientTools(appointmentId){
+ const client=clientsForBarber(activeBarber()).find(c=>c.appointments.some(a=>String(a.id)===String(appointmentId)&&a.barber===activeBarber()));
+ if(!client){toast("This client profile is no longer available.");return}
+ window.__icuSelectedClientToolKey=client.key;
+ const input=$("#clientToolsSearch");if(input)input.value="";
+ setClientToolsDropdown(false);
+ showView("barber-client-tools",isOwnerAppContext());
+}
 function setClientToolsDropdown(open){
  window.__icuClientToolsOpen=Boolean(open);
  $("#clientToolsDropdown")?.classList.toggle("hidden",!window.__icuClientToolsOpen);
@@ -1913,6 +1921,7 @@ document.addEventListener("click",event=>{
 
 
 document.addEventListener("click",event=>{
+ const appointmentClient=event.target.closest("[data-appointment-client-id]");if(appointmentClient){event.preventDefault();openAppointmentClientTools(appointmentClient.dataset.appointmentClientId);return}
  const tool=event.target.closest("[data-client-tool-key]");if(tool){window.__icuSelectedClientToolKey=tool.dataset.clientToolKey;const input=$("#clientToolsSearch");if(input)input.value="";renderSelectedClientTool();setClientToolsDropdown(false);renderClientTools();return}
  const clientele=event.target.closest("[data-clientele-key]");if(clientele){window.__icuSelectedClienteleKey=clientele.dataset.clienteleKey;renderSelectedClientele();return}
 });

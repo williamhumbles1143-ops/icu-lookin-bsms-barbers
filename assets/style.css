@@ -514,3 +514,7 @@ body[data-app-mode="owner"][data-owner-workspace="tony"] #barberNav.mobile-more-
  .client-directory{position:relative;top:auto;z-index:auto;max-height:none;overflow:visible}
  .client-selector-dropdown .client-directory-list{max-height:52vh;overflow:auto}
 }
+
+/* Appointment names open the selected Client Tools profile. */
+.appointment-client-link{color:#173f9e;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.appointment-client-link:focus-visible{outline:3px solid #173f9e;outline-offset:4px;border-radius:2px}
