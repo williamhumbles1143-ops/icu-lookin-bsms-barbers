@@ -1020,16 +1020,28 @@ function renderBarberReviews(){const b=activeBarber(),r=reviewsForBarber(b);$("#
 function renderBarberClientMessages(){const b=activeBarber(),a=loadAppointments().filter(x=>x.barber===b&&!["Cancelled","Last Second Cancellation"].includes(x.status));$("#barberClientMessagesList").innerHTML=a.map(x=>`<article class="performance-card"><strong>${esc(x.firstName+" "+x.lastName)} • ${esc(formatDateTime(x.startAt))}</strong><div class="appointment-thread">${appointmentMessages(x.id).map(m=>`<div class="message-bubble"><strong>${esc(m.sender)}</strong><p>${esc(m.text)}</p><small>${esc(formatDateTime(m.createdAt))}</small></div>`).join("")||'<p class="help">No messages yet.</p>'}</div><div class="lookup-row"><input data-bcm-input="${x.id}" placeholder="Message client"><button class="button secondary" data-bcm-send="${x.id}">Send</button></div></article>`).join("")||'<section class="panel"><p>No appointment conversations yet.</p></section>'}
 
 function clientsForBarber(barber){return customerRecords().filter(c=>c.appointments.some(a=>a.barber===barber))}
+function setClientToolsDropdown(open){
+ window.__icuClientToolsOpen=Boolean(open);
+ $("#clientToolsDropdown")?.classList.toggle("hidden",!window.__icuClientToolsOpen);
+ $("#clientToolsToggle")?.setAttribute("aria-expanded",window.__icuClientToolsOpen?"true":"false");
+ $("#clientToolsToggleArrow")?.replaceChildren(document.createTextNode(window.__icuClientToolsOpen?"▲":"▼"));
+ if(window.__icuClientToolsOpen)setTimeout(()=>$("#clientToolsSearch")?.focus(),40)
+}
 function renderClientTools(){
  const barber=activeBarber(),all=clientsForBarber(barber).slice().sort((a,b)=>String(a.lastName||"").localeCompare(String(b.lastName||""))||String(a.firstName||"").localeCompare(String(b.firstName||""))),query=String($("#clientToolsSearch")?.value||"").trim().toLowerCase();
- if(!window.__icuSelectedClientToolKey||!all.some(c=>c.key===window.__icuSelectedClientToolKey))window.__icuSelectedClientToolKey=all[0]?.key||"";
+ if(window.__icuSelectedClientToolKey&&!all.some(c=>c.key===window.__icuSelectedClientToolKey))window.__icuSelectedClientToolKey="";
  const visible=all.filter(c=>!query||`${c.firstName} ${c.lastName} ${c.email} ${c.phone}`.toLowerCase().includes(query));
+ const selected=all.find(c=>c.key===window.__icuSelectedClientToolKey);
  $("#clientToolsTitle").textContent=`${barber}'s Client Tools`;
+ $("#clientToolsSelectedLabel").textContent=selected?`${selected.lastName||""}, ${selected.firstName||""}`:"Select a client";
  $("#clientToolsList").innerHTML=visible.length?visible.map(c=>`<button class="client-directory-button ${c.key===window.__icuSelectedClientToolKey?"active":""}" type="button" data-client-tool-key="${esc(c.key)}"><strong>${esc((c.lastName||"")+", "+(c.firstName||""))}</strong><small>${esc(c.phone||c.email||"No contact information")}</small></button>`).join(""):'<p class="help">No clients match this search.</p>';
- if(window.__icuSelectedClientToolKey)renderSelectedClientTool(window.__icuSelectedClientToolKey);else $("#clientToolsContent").innerHTML='<section class="panel"><h2>No clients yet</h2><p>Clients appear after they have booked this barber.</p></section>'
+ setClientToolsDropdown(Boolean(window.__icuClientToolsOpen));
+ if(selected)renderSelectedClientTool(selected.key);
+ else $("#clientToolsContent").innerHTML=all.length?'<section class="panel"><h2>Select a client</h2><p>Open the client selector above and choose a client to view consultation notes, family information, and preferences.</p></section>':'<section class="panel"><h2>No clients yet</h2><p>Clients appear after they have booked this barber.</p></section>'
 }
 function renderSelectedClientTool(key=window.__icuSelectedClientToolKey){
  const barber=activeBarber(),c=clientsForBarber(barber).find(x=>x.key===key);if(!c)return;window.__icuSelectedClientToolKey=c.key;
+ $("#clientToolsSelectedLabel")&&( $("#clientToolsSelectedLabel").textContent=`${c.lastName||""}, ${c.firstName||""}`);
  $("#clientToolsList")?.querySelectorAll("[data-client-tool-key]").forEach(b=>b.classList.toggle("active",b.dataset.clientToolKey===c.key));
  const all=loadKey(CLIENT_NOTES_KEY,{}),id=`${barber}|${c.key}`,notes=all[id]||{},familyStore=loadKey(FAMILY_KEY,{}),family=familyStore[customerStorageKey(c)]||familyStore[c.email]||[];
  const recentNotes=c.appointments.filter(a=>a.barber===barber&&a.notes).sort((a,b)=>new Date(b.startAt)-new Date(a.startAt)).slice(0,6);
@@ -1723,7 +1735,7 @@ async function init(){
  a.href=url;a.download="ICU_Workforce.csv";a.click();URL.revokeObjectURL(url)
 });
  ["paymentDate","paymentBarber"].forEach(id=>$("#"+id).addEventListener("change",renderPayments));document.addEventListener("change",e=>{if(e.target.matches("[data-tip-id]")){const all=loadKey(PAYMENTS_KEY,{});all[e.target.dataset.tipId]=all[e.target.dataset.tipId]||{method:"Card"};all[e.target.dataset.tipId].tip=Math.round(Number(e.target.value||0)*100);saveKey(PAYMENTS_KEY,all);renderPayments()}});
- $("#clientToolsSearch").addEventListener("input",renderClientTools);$("#saveAvailability").addEventListener("click",()=>{try{saveAvailabilityData()}catch(error){}});$("#availabilityPreviousWeek").addEventListener("click",()=>moveAvailabilityWeek(-1));$("#availabilityCurrentWeek").addEventListener("click",()=>{availabilityWeekStart=mondayForDate(today());renderAvailability()});$("#availabilityNextWeek").addEventListener("click",()=>moveAvailabilityWeek(1));$("#addBlockedTime")?.addEventListener("click",addBlockedTime);$("#addTimeOff").addEventListener("click",()=>{const start=$("#timeOffStart").value,end=$("#timeOffEnd").value,reason=$("#timeOffReason").value;if(!start||!end){toast("Select start and end dates.");return}const items=loadKey(TIMEOFF_KEY,[]);items.push({id:`off-${Date.now()}`,barber:activeBarber(),start,end,reason});saveKey(TIMEOFF_KEY,items);renderTimeOff()})
+ $("#clientToolsToggle")?.addEventListener("click",()=>setClientToolsDropdown(!window.__icuClientToolsOpen));$("#clientToolsSearch").addEventListener("input",()=>{window.__icuClientToolsOpen=true;renderClientTools()});$("#saveAvailability").addEventListener("click",()=>{try{saveAvailabilityData()}catch(error){}});$("#availabilityPreviousWeek").addEventListener("click",()=>moveAvailabilityWeek(-1));$("#availabilityCurrentWeek").addEventListener("click",()=>{availabilityWeekStart=mondayForDate(today());renderAvailability()});$("#availabilityNextWeek").addEventListener("click",()=>moveAvailabilityWeek(1));$("#addBlockedTime")?.addEventListener("click",addBlockedTime);$("#addTimeOff").addEventListener("click",()=>{const start=$("#timeOffStart").value,end=$("#timeOffEnd").value,reason=$("#timeOffReason").value;if(!start||!end){toast("Select start and end dates.");return}const items=loadKey(TIMEOFF_KEY,[]);items.push({id:`off-${Date.now()}`,barber:activeBarber(),start,end,reason});saveKey(TIMEOFF_KEY,items);renderTimeOff()})
 
 
  $("#payBoothRent").addEventListener("click",()=>{const barber=activeBarber(),amount=Math.max(0,Math.round(Number($("#boothRentPayAmount").value||0)*100));if(!amount){toast("Enter a payment amount.");return}recordBoothRentPayment(barber,amount,$("#boothRentPayMethod").value,"Barber App");renderBarberBoothRent();toast("Booth-rent payment recorded.")});
@@ -1901,7 +1913,7 @@ document.addEventListener("click",event=>{
 
 
 document.addEventListener("click",event=>{
- const tool=event.target.closest("[data-client-tool-key]");if(tool){window.__icuSelectedClientToolKey=tool.dataset.clientToolKey;renderSelectedClientTool();return}
+ const tool=event.target.closest("[data-client-tool-key]");if(tool){window.__icuSelectedClientToolKey=tool.dataset.clientToolKey;const input=$("#clientToolsSearch");if(input)input.value="";renderSelectedClientTool();setClientToolsDropdown(false);renderClientTools();return}
  const clientele=event.target.closest("[data-clientele-key]");if(clientele){window.__icuSelectedClienteleKey=clientele.dataset.clienteleKey;renderSelectedClientele();return}
 });
 
