@@ -20,7 +20,7 @@
   <title>ICU Barber Studio</title>
   <meta name="description" content="Customer booking, owner management, and private barber apps for ICU Barber Studio.">
   <link rel="icon" type="image/png" href="assets/icons/customer.png">
-  <link rel="stylesheet" href="assets/style.css?v=0.26.12">
+  <link rel="stylesheet" href="assets/style.css?v=0.27.7">
 
 <script id="appModeIsolationGuard">
 (function(){
@@ -539,15 +539,21 @@
     <div id="barberAnalyticsContent"></div>
   </section>
   <section id="view-barber-client-tools" class="view hidden">
-    <div class="page-heading"><div><p class="eyebrow">Client consultation</p><h1 id="clientToolsTitle">Client Tools</h1><p>The barber's complete client list stays visible while consultation notes, family information, and preferences are open.</p></div></div>
+    <div class="page-heading"><div><p class="eyebrow">Client consultation</p><h1 id="clientToolsTitle">Client Tools</h1><p>Select a client to view consultation notes, family information, and preferences.</p></div></div>
     <div class="client-workspace">
       <aside class="panel client-directory">
-        <h2>Clients</h2>
-        <label>Search clients<input id="clientToolsSearch" type="search" placeholder="Name, email, or phone"></label>
-        <div id="clientToolsList" class="client-directory-list"></div>
+        <h2>Client</h2>
+        <button id="clientToolsToggle" class="client-selector-toggle" type="button" aria-expanded="false">
+          <span id="clientToolsSelectedLabel">Select a client</span>
+          <span id="clientToolsToggleArrow" aria-hidden="true">▼</span>
+        </button>
+        <div id="clientToolsDropdown" class="client-selector-dropdown hidden">
+          <label>Search clients<input id="clientToolsSearch" type="search" placeholder="Name, email, or phone" autocomplete="off"></label>
+          <div id="clientToolsList" class="client-directory-list"></div>
+        </div>
       </aside>
       <section id="clientToolsContent" class="client-detail-pane">
-        <div class="panel"><h2>Select a client</h2><p>Choose a client from the alphabetical list.</p></div>
+        <div class="panel"><h2>Select a client</h2><p>Open the client selector above and choose a client.</p></div>
       </section>
     </div>
   </section>
@@ -978,6 +984,6 @@
   </div>
 </dialog>
 
-<script src="assets/app.js?v=0.27.6"></script>
+<script src="assets/app.js?v=0.27.7"></script>
 </body>
 </html>
