@@ -1047,13 +1047,43 @@ function renderClientTools(){
  if(selected)renderSelectedClientTool(selected.key);
  else $("#clientToolsContent").innerHTML=all.length?'<section class="panel"><h2>Select a client</h2><p>Open the client selector above and choose a client to view consultation notes, family information, and preferences.</p></section>':'<section class="panel"><h2>No clients yet</h2><p>Clients appear after they have booked this barber.</p></section>'
 }
+function clientToolAppointmentGroups(client,barber,now=Date.now()){
+ const appointments=client.appointments.filter(a=>a.barber===barber);
+ const closed=a=>["Completed","Cancelled","Last Second Cancellation","No Show"].includes(a.status);
+ const upcoming=appointments.filter(a=>new Date(a.startAt).getTime()>=now&&!closed(a)).sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
+ const prior=appointments.filter(a=>!upcoming.includes(a)).sort((a,b)=>new Date(b.startAt)-new Date(a.startAt));
+ return{appointments,upcoming,prior}
+}
+function clientToolVisitsHtml(items,empty){
+ return items.length?items.map(a=>`<article class="client-tool-visit"><strong>${esc(formatDateTime(a.startAt))}</strong><span>${esc(serviceNames(a.serviceIds))}</span><span>${esc(a.status)} • ${money(customerTotalForAppointment(a))}</span></article>`).join(""):`<p class="help">${empty}</p>`
+}
+function renderClientToolMessages(client){
+ const target=$("#clientToolMessaging");if(!target)return;
+ const {appointments,upcoming,prior}=clientToolAppointmentGroups(client,activeBarber());
+ const choices=[...upcoming,...prior].filter(a=>!["Cancelled","Last Second Cancellation"].includes(a.status));
+ const messages=appointments.flatMap(a=>appointmentMessages(a.id).map(m=>({...m,appointmentStart:a.startAt}))).sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
+ target.innerHTML=`<h2>Messages</h2><p class="help">Messages are shared with this client through their appointment conversation.</p><div class="appointment-thread" aria-live="polite">${messages.length?messages.map(m=>`<div class="message-bubble"><strong>${esc(m.sender)}</strong><p>${esc(m.text)}</p><small>${esc(formatDateTime(m.createdAt))} • Appointment: ${esc(formatDateTime(m.appointmentStart))}</small></div>`).join(""):'<p class="help">No messages yet.</p>'}</div>${choices.length?`<form id="clientToolMessageForm"><label>Appointment<select id="clientToolMessageAppointment">${choices.map(a=>`<option value="${esc(a.id)}">${esc(formatDateTime(a.startAt))} — ${esc(a.status)}</option>`).join("")}</select></label><label>Message to client<textarea id="clientToolMessageText" required placeholder="Write a message to ${esc(client.firstName)}"></textarea></label><button class="button primary" type="submit">Send message</button><p id="clientToolMessageStatus" class="help" role="status"></p></form>`:'<p class="help">An appointment conversation is needed to send a message.</p>'}`;
+ const form=$("#clientToolMessageForm");if(!form)return;
+ form.onsubmit=async event=>{
+  event.preventDefault();const input=$("#clientToolMessageText"),text=input.value.trim(),appointmentId=$("#clientToolMessageAppointment").value;
+  if(!text)return;
+  const current=clientsForBarber(activeBarber()).find(c=>c.key===client.key);
+  if(!current?.appointments.some(a=>String(a.id)===appointmentId&&a.barber===activeBarber()&&!["Cancelled","Last Second Cancellation"].includes(a.status))){toast("This appointment conversation is no longer available.");return}
+  const button=form.querySelector("button"),status=$("#clientToolMessageStatus");button.disabled=true;status.textContent="Sending…";
+  try{await sendAppointmentMessage(appointmentId,activeBarber(),text);input.value="";if(window.__icuSelectedClientToolKey===client.key){renderClientToolMessages(current);$("#clientToolMessageStatus").textContent="Message saved to the appointment conversation."}}
+  catch(error){status.textContent=error?.message||"Message could not be sent. Please try again."}
+  finally{button.disabled=false}
+ }
+}
 function renderSelectedClientTool(key=window.__icuSelectedClientToolKey){
  const barber=activeBarber(),c=clientsForBarber(barber).find(x=>x.key===key);if(!c)return;window.__icuSelectedClientToolKey=c.key;
  $("#clientToolsSelectedLabel")&&( $("#clientToolsSelectedLabel").textContent=`${c.lastName||""}, ${c.firstName||""}`);
  $("#clientToolsList")?.querySelectorAll("[data-client-tool-key]").forEach(b=>b.classList.toggle("active",b.dataset.clientToolKey===c.key));
  const all=loadKey(CLIENT_NOTES_KEY,{}),id=`${barber}|${c.key}`,notes=all[id]||{},familyStore=loadKey(FAMILY_KEY,{}),family=familyStore[customerStorageKey(c)]||familyStore[c.email]||[];
+ const visits=clientToolAppointmentGroups(c,barber);
  const recentNotes=c.appointments.filter(a=>a.barber===barber&&a.notes).sort((a,b)=>new Date(b.startAt)-new Date(a.startAt)).slice(0,6);
- $("#clientToolsContent").innerHTML=`<div class="consultation-grid"><section class="panel"><h2>${esc(c.firstName+" "+c.lastName)}</h2><p>${esc(c.phone||"No phone")}${c.email?`<br>${esc(c.email)}`:""}</p><label>Hair / guard preference<input id="consultHair" value="${esc(notes.hair||"")}"></label><label>Beard preference<input id="consultBeard" value="${esc(notes.beard||"")}"></label><label>Private barber consultation notes<textarea id="consultNotes">${esc(notes.notes||"")}</textarea></label><button id="saveConsultation" class="button primary" type="button">Save consultation</button></section><section class="panel"><h2>Family Members</h2>${family.length?family.map(f=>`<div class="profile-row"><span>${esc(f.name)}</span><strong>${esc(f.relationship||"Family")}</strong></div>`).join(""):'<p class="help">This customer has not added family members.</p>'}<h2>Customer Appointment Notes</h2>${recentNotes.length?recentNotes.map(a=>`<div class="client-note-box"><strong>${esc(formatDateTime(a.startAt))}</strong><span>${esc(a.notes)}</span></div>`).join(""):'<p class="help">No customer-entered appointment notes.</p>'}</section><section class="panel"><h2>Before / after gallery</h2><div class="field-grid"><div class="photo-placeholder">Before photo placeholder</div><div class="photo-placeholder">After photo placeholder</div></div><label>Photo reference note<input id="photoNote" value="${esc(notes.photo||"")}" placeholder="Example: low taper, 1.5 guard"></label><p class="help">Actual photo storage will be connected in the production cloud version.</p></section></div>`;
+ $("#clientToolsContent").innerHTML=`<div class="consultation-grid"><section class="panel"><h2>${esc(c.firstName+" "+c.lastName)}</h2><p>${esc(c.phone||"No phone")}${c.email?`<br>${esc(c.email)}`:""}</p><label>Hair / guard preference<input id="consultHair" value="${esc(notes.hair||"")}"></label><label>Beard preference<input id="consultBeard" value="${esc(notes.beard||"")}"></label><label>Private barber consultation notes<textarea id="consultNotes">${esc(notes.notes||"")}</textarea></label><button id="saveConsultation" class="button primary" type="button">Save consultation</button></section><section class="panel"><h2>Family Members</h2>${family.length?family.map(f=>`<div class="profile-row"><span>${esc(f.name)}</span><strong>${esc(f.relationship||"Family")}</strong></div>`).join(""):'<p class="help">This customer has not added family members.</p>'}<h2>Customer Appointment Notes</h2>${recentNotes.length?recentNotes.map(a=>`<div class="client-note-box"><strong>${esc(formatDateTime(a.startAt))}</strong><span>${esc(a.notes)}</span></div>`).join(""):'<p class="help">No customer-entered appointment notes.</p>'}</section><section class="panel"><h2>Before / after gallery</h2><div class="field-grid"><div class="photo-placeholder">Before photo placeholder</div><div class="photo-placeholder">After photo placeholder</div></div><label>Photo reference note<input id="photoNote" value="${esc(notes.photo||"")}" placeholder="Example: low taper, 1.5 guard"></label><p class="help">Actual photo storage will be connected in the production cloud version.</p></section><section class="panel" id="clientToolMessaging"></section><section class="panel"><h2>Upcoming appointments</h2>${clientToolVisitsHtml(visits.upcoming,"No upcoming appointments with this barber.")}</section><section class="panel"><h2>Prior visits and appointment history</h2><p class="help">Includes completed visits, cancellations, and no-shows, with their status shown.</p>${clientToolVisitsHtml(visits.prior,"No prior appointments with this barber.")}</section></div>`;
+ renderClientToolMessages(c);
  $("#saveConsultation").onclick=()=>{all[id]={hair:$("#consultHair").value,beard:$("#consultBeard").value,notes:$("#consultNotes").value,photo:$("#photoNote").value};saveKey(CLIENT_NOTES_KEY,all);toast("Consultation saved.")}
 }
 function defaultAvailability(barber){

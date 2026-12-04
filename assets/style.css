@@ -518,3 +518,5 @@ body[data-app-mode="owner"][data-owner-workspace="tony"] #barberNav.mobile-more-
 /* Appointment names open the selected Client Tools profile. */
 .appointment-client-link{color:#173f9e;text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .appointment-client-link:focus-visible{outline:3px solid #173f9e;outline-offset:4px;border-radius:2px}
+
+.client-tool-visit{display:grid;gap:.35rem;padding:1rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.client-tool-visit:last-child{border-bottom:0}#clientToolMessaging{min-width:0}#clientToolMessaging .appointment-thread{max-height:24rem;overflow-y:auto;overflow-wrap:anywhere}#clientToolMessageForm{display:grid;gap:.75rem}
